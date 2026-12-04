@@ -42,6 +42,7 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false"/>
 
     <application
+        android:allowBackup="false"
         android:supportsRtl="true"
         android:label="ZT Clock"
         android:name="${applicationName}"
