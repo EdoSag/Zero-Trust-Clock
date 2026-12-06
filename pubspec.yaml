@@ -1,7 +1,7 @@
 name: zerotrust_clock
 description: "Zero-Trust Clock: alarms that ring, with Turn off once. Timer, stopwatch, world clock and bedtime to follow."
 publish_to: none
-version: 0.19.1+23
+version: 0.19.2+24
 
 environment:
   sdk: ^3.9.0
@@ -27,7 +27,7 @@ dependencies:
     git:
       url: https://github.com/EdoSag/Zero-Trust-Core.git
       path: packages/zero_trust_core
-      ref: v1.0.1
+      ref: c1aafc081be6947a727c91726ad5e03f25193e30  # v1.3.0
   flutter_riverpod: ^3.5.0
   supabase_flutter: ^2.9.0
   app_links: ">=6.4.0 <8.0.0"
