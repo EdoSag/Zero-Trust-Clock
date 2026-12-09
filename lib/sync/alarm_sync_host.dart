@@ -15,8 +15,9 @@ final deletedAlarmsProvider = Provider<DeletedAlarms>(
   (ref) => DeletedAlarms(ref.watch(ztPreferencesStoreProvider)),
 );
 
-/// The account's copy of the alarms while the vault is open; null signed
-/// out or locked. Tests override it.
+/// The encrypted copy of the alarms while the vault is open: the
+/// account's, or without an account the vault kept on this phone only.
+/// Null while locked. Tests override it.
 final alarmVaultProvider = FutureProvider<AlarmVault?>((ref) async {
   final open = ref.watch(
     vaultControllerProvider.select((s) => s is VaultUnlocked),
@@ -26,23 +27,30 @@ final alarmVaultProvider = FutureProvider<AlarmVault?>((ref) async {
   return StoreAlarmVault(store, ref.read(ztSyncControllerProvider.notifier));
 });
 
-/// Sync between this phone's alarms and the account; null when there is no
-/// open account.
+/// Sync between this phone's alarms and their encrypted copy; null while
+/// no vault is open.
 final alarmSyncProvider = FutureProvider<AlarmSync?>((ref) async {
+  final onDevice = ref.watch(ztLocalVaultOpenProvider);
   final vault = await ref.watch(alarmVaultProvider.future);
   if (vault == null) return null;
   return AlarmSync(
     engine: ref.watch(clockEngineProvider),
     vault: vault,
-    deleted: ref.watch(deletedAlarmsProvider),
+    deleted: onDevice
+        ? DeletedAlarms(
+            ref.watch(ztPreferencesStoreProvider),
+            forDeviceVault: true,
+          )
+        : ref.watch(deletedAlarmsProvider),
     device: await ref.watch(ztDeviceIdProvider.future),
   );
 });
 
 /// Keeps the alarms and the settings (cities, quick timers, bedtime,
-/// holiday calendar, night clock) in step with the account while it is
-/// open: after every change on this phone, and whenever another phone's
-/// change arrives. Without an account it does nothing.
+/// holiday calendar, night clock) in step with their encrypted copy while
+/// the vault is open: after every change on this phone, and whenever
+/// another phone's change (or a restored backup) arrives. Without an
+/// account the copy is the vault on this phone and nothing leaves it.
 class AlarmSyncHost extends ConsumerStatefulWidget {
   const AlarmSyncHost({super.key, required this.child});
 

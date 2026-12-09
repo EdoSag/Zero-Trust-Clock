@@ -268,8 +268,9 @@ final settingsSectionsProvider = Provider<List<SettingsSection>>(
   ],
 );
 
-/// The account's copy of the settings while the vault is open; null signed
-/// out or locked. Tests override it.
+/// The encrypted copy of the settings while the vault is open (the
+/// account's, or the vault kept on this phone only); null while locked.
+/// Tests override it.
 final settingsVaultProvider = FutureProvider<SettingsVault?>((ref) async {
   final open = ref.watch(
     vaultControllerProvider.select((s) => s is VaultUnlocked),
@@ -279,13 +280,15 @@ final settingsVaultProvider = FutureProvider<SettingsVault?>((ref) async {
   return StoreSettingsVault(store, ref.read(ztSyncControllerProvider.notifier));
 });
 
-/// Backup of the settings; null when there is no open account.
+/// Backup of the settings; null while no vault is open.
 final settingsSyncProvider = FutureProvider<SettingsSync?>((ref) async {
   final vault = await ref.watch(settingsVaultProvider.future);
   if (vault == null) return null;
+  // Whose copy it is: the account, or `local` for the vault on this phone,
+  // so each one's first meeting with this phone is its own.
   String? account;
   try {
-    account = ref.read(accountServiceProvider).currentUserId;
+    account = ref.read(ztVaultOwnerProvider);
   } on Object {
     account = null;
   }

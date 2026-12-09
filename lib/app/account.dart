@@ -93,20 +93,74 @@ void openVault(WidgetRef ref, UnlockResult result) {
 /// Opens the vault with the account key. While the key is at hand, Clock
 /// also derives ZT Time's key, for "Log to ZT Time", and the keys of the
 /// apps it reads for the day ahead (ZT Calendar, ZT Tasks, ZT Quests).
+///
+/// A vault kept on this phone from before the sign-in is removed first
+/// ([dropDeviceVault]).
 void unlockVault(WidgetRef ref, Uint8List dek, {required bool legacyDek}) {
-  final copy = Uint8List.fromList(dek);
-  ref
-      .read(timeKeyProvider.notifier)
-      .deriveFrom(copy)
-      .catchError((Object _) {})
-      .whenComplete(() => copy.fillRange(0, copy.length, 0));
-  final linked = Uint8List.fromList(dek);
-  ref
-      .read(linkedKeysProvider.notifier)
-      .deriveFrom(linked)
-      .catchError((Object _) {})
-      .whenComplete(() => linked.fillRange(0, linked.length, 0));
-  ref.read(vaultControllerProvider.notifier).unlock(dek, legacyDek: legacyDek);
+  // Read now: the screen that asked may be gone by the time the device
+  // vault is out of the way.
+  final container = ProviderScope.containerOf(ref.context, listen: false);
+  final timeKey = ref.read(timeKeyProvider.notifier);
+  final linkedKeys = ref.read(linkedKeysProvider.notifier);
+  final controller = ref.read(vaultControllerProvider.notifier);
+  () async {
+    // First: closing the device vault drops any keys derived so far.
+    await dropDeviceVault(container);
+    final copy = Uint8List.fromList(dek);
+    timeKey
+        .deriveFrom(copy)
+        .catchError((Object _) {})
+        .whenComplete(() => copy.fillRange(0, copy.length, 0));
+    final linked = Uint8List.fromList(dek);
+    linkedKeys
+        .deriveFrom(linked)
+        .catchError((Object _) {})
+        .whenComplete(() => linked.fillRange(0, linked.length, 0));
+    await controller.unlock(dek, legacyDek: legacyDek);
+  }();
+}
+
+/// Opens the vault kept on this phone only, for a Clock used without an
+/// account. Its key opens nothing in an account, so the links to the other
+/// apps stay off.
+void openDeviceVault(WidgetRef ref, UnlockResult result) {
+  ref.read(timeKeyProvider.notifier).clear();
+  ref.read(linkedKeysProvider.notifier).clear();
+  ref.read(vaultControllerProvider.notifier).open(result);
+}
+
+/// Removes the vault kept on this phone only: its store, then its key.
+///
+/// Called when an account opens. That vault only ever holds an encrypted
+/// copy of what is on this phone anyway (the alarms are in the engine, the
+/// settings in the app), and from here on the account keeps that copy:
+/// the usual sync sends it there. Left behind, it would go stale, and a
+/// later sign-out would bring back alarms deleted in the meantime.
+Future<void> dropDeviceVault(ProviderContainer container) async {
+  try {
+    final vault = container.read(ztLocalVaultProvider);
+    if (!await vault.exists()) return;
+    // Open right now (signing in from Settings): closed first.
+    final state = container.read(vaultControllerProvider);
+    if (state is VaultUnlocked && state.local) {
+      container.read(vaultControllerProvider.notifier).lock();
+      await Future<void>.delayed(Duration.zero);
+    }
+    try {
+      await ZtLocalStore.deleteFiles(
+        await ZtLocalStore.pathFor(
+          appId: container.read(ztAppConfigProvider).dataAppId,
+          userId: ztLocalOwnerId,
+        ),
+      );
+    } on Object {
+      // Unreadable without its key anyway.
+    }
+    await vault.destroy();
+    container.invalidate(ztLocalVaultExistsProvider);
+  } on Object {
+    // The account still opens; the next sign-in tries again.
+  }
 }
 
 void openForgotPassword(BuildContext context) => Navigator.of(context).push(

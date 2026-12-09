@@ -150,6 +150,17 @@ Zero-Trust apps, built on
 - **Shortcuts** on the app icon (long-press): New alarm, New timer, Start
   stopwatch.
 - **No account needed.** Alarms stay on the phone and ring without one.
+  Without an account Clock keeps an encrypted copy of the alarms and
+  settings in a vault on this phone only: its key is made on the phone,
+  kept in the phone's key store and never sent anywhere. Nothing is asked
+  on the first start. After a restart or auto-lock the app opens with the
+  phone's own screen lock (or an app passcode set in Settings); the
+  alarms ring either way. Settings > Back up this app saves that copy as
+  an encrypted file, and Restore from a backup brings it to a new phone.
+  Signing in later sends everything to the account and removes the vault
+  on the phone. What has to work while the app is locked (the alarms'
+  times in the engine, labels for the ring screen, the bedtime and ring
+  settings) stays in Android's app storage as before.
 - **Optional sign-in** (Settings > Sign in or create an account) adds
   end-to-end encrypted backup and sync through the shared Zero-Trust
   account. An alarm arrives switched **off** on another phone until it is
@@ -168,7 +179,8 @@ Zero-Trust apps, built on
   the same clock with no internet permission at all, so no account, no
   sync and no downloads (no holiday calendars, no Log to ZT Time). It is
   its own app, "ZT Clock Offline", and can sit next to the full one.
-  Settings says which edition is installed.
+  Settings says which edition is installed. It has no vault on the phone
+  and no backup file yet.
 
 ## Privacy
 
@@ -231,7 +243,7 @@ Settings > Appearance > Language. The ring screen and notifications follow it to
 | Bridge | `android/.../EngineBridge.kt`, `lib/engine` | How the screens talk to the engine. |
 | Screens | `lib/ui` | Flutter, on the shared core: Alarms, Clock, Timers and Stopwatch tabs, alarm editor, Alarm check, settings. |
 | Sync | `lib/sync` | Compares the engine's alarms with the account's encrypted copy (`app = 'clock'`, `kind = 'alarm'`) and hands each side the other's newer edits. The settings groups (`kind = 'settings'`, ids `settings-cities`, `-quick-timers`, `-bedtime`, `-holidays`, `-night-clock`, `-ring`, `-home`) go the same way, newer change first. |
-| Account | `lib/app` | Optional sign-in, unlock, password-reset links (`zerotrust.bz/auth/clock/`). |
+| Account | `lib/app` | Optional sign-in, unlock, password-reset links (`zerotrust.bz/auth/clock/`). Without an account, `ClockGate` makes and opens the vault kept on this phone (the core's `LocalVault`); the same sync then keeps the encrypted copy there. |
 
 The engine is the only thing that decides when an alarm rings; the screens
 show what it reports. That is why it does not need Flutter, the account or
@@ -341,6 +353,15 @@ Where things are kept on the phone:
 30. On a Xiaomi, Huawei or Samsung phone: Settings > Alarm check shows the
     maker's battery advice above "After a restart", and Open goes to the
     app's settings. On a Pixel there is no such line.
+31. Vault on the phone (no account): update over a signed-out install, or
+    install fresh. The app opens on the alarms with nothing asked. Close it
+    from recents and open it again: the phone's fingerprint or PIN prompt
+    shows, then the alarms. Let an alarm ring while the app is locked: it
+    rings, with its label. Settings shows "On this device only" and "Back
+    up this app": save a file, delete an alarm, Restore from a backup and
+    pick the file: the alarm is back. Then Sign in to back up and sync:
+    after signing in the alarms are all there once, and after signing out
+    again the app opens with nothing asked.
 
 ## Build from source
 

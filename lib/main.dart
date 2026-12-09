@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zero_trust_core/zero_trust_core.dart';
 
+import 'app/backup_files.dart';
 import 'app/clock_config.dart';
 import 'app/clock_gate.dart';
 import 'app/edition.dart';
@@ -16,7 +17,8 @@ import 'l10n/l10n.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // The Zero-Trust account is optional here: alarms live on the phone and
-  // ring without it. Signing in (Settings) adds encrypted backup and sync.
+  // ring without it. Signing in (Settings) adds encrypted backup and sync;
+  // without it their encrypted copy is a vault kept on this phone only.
   // A failure here must not keep the alarms away.
   // The Offline edition has no INTERNET permission and no account at all.
   if (!offlineEdition) {
@@ -37,6 +39,9 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         ztAppConfigProvider.overrideWithValue(clockAppConfig),
+        ztBackupFilesProvider.overrideWith(
+          (ref) => ref.watch(clockBackupFilesProvider),
+        ),
         if (offlineEdition)
           accountServiceProvider.overrideWithValue(
             AccountService(const NoAccountBackend()),

@@ -30,6 +30,7 @@ Widget testApp(
   double textScale = 1,
   List<Override> overrides = const [],
   PreferencesStore? prefs,
+  LocalVault? deviceVault,
 }) => ProviderScope(
   overrides: [
     ...overrides,
@@ -40,6 +41,12 @@ Widget testApp(
     ),
     accountServiceProvider.overrideWithValue(
       AccountService(SignedOutBackend()),
+    ),
+    // Unless a test brings a phone with a key store, there is none: Clock
+    // then runs with no vault on the device, nothing to make or unlock.
+    ztLocalVaultProvider.overrideWithValue(
+      deviceVault ??
+          LocalVault(keyStore: InMemoryLocalVaultKeyStore(available: false)),
     ),
   ],
   child: MaterialApp(

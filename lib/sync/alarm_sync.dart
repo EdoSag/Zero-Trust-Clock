@@ -397,17 +397,29 @@ class StoreAlarmVault implements AlarmVault {
 /// Alarms deleted on this phone, kept until the account has been told
 /// (also across a sign-out, so a deletion made without an account still
 /// reaches it). At most [limit] are kept.
+///
+/// Without an account the alarms' encrypted copy is the vault on this
+/// phone, which has to hear of a deletion too. It keeps a list of its own
+/// ([forDeviceVault]), so telling it never uses up a note the account is
+/// still waiting for. [add] writes to both.
 class DeletedAlarms {
-  DeletedAlarms(this._prefs);
+  DeletedAlarms(this._prefs, {this.forDeviceVault = false});
 
   final PreferencesStore _prefs;
+
+  /// The list of the vault kept on this phone only, not the account's.
+  final bool forDeviceVault;
+
   static const _key = 'clock_deleted_alarms';
+  static const _deviceKey = 'clock_deleted_alarms_device';
   static const limit = 200;
 
-  Future<Set<String>> read() async {
+  String get _mine => forDeviceVault ? _deviceKey : _key;
+
+  Future<Set<String>> _read(String key) async {
     try {
-      final raw = await _prefs.read(_key);
-      if (raw == null) return {};
+      final raw = await _prefs.read(key);
+      if (raw == null || raw.isEmpty) return {};
       return {
         for (final id in jsonDecode(raw) as List)
           if (id is String) id,
@@ -417,12 +429,22 @@ class DeletedAlarms {
     }
   }
 
-  Future<void> write(Set<String> ids) async {
+  Future<void> _write(String key, Set<String> ids) async {
     final kept = ids.length > limit ? ids.skip(ids.length - limit) : ids;
-    await _prefs.write(_key, jsonEncode(kept.toList()));
+    await _prefs.write(key, jsonEncode(kept.toList()));
   }
 
-  Future<void> add(String id) async => write({...await read(), id});
+  Future<Set<String>> read() => _read(_mine);
+
+  Future<void> write(Set<String> ids) => _write(_mine, ids);
+
+  /// The alarm [id] was deleted here: a note for the account and one for
+  /// the vault on this phone.
+  Future<void> add(String id) async {
+    for (final key in const [_key, _deviceKey]) {
+      await _write(key, {...await _read(key), id});
+    }
+  }
 }
 
 /// What [AlarmSync.run] did to this phone.
@@ -506,7 +528,11 @@ class AlarmSync {
     }
     // Only the notes this round dealt with are dropped; one added while it
     // ran stays for the next round.
-    final dealtWith = deletedBefore.difference(plan.deletedHere);
+    // The vault on this phone has heard of every note by now: one it has
+    // no alarm for is done with, not kept for a later restore to undo.
+    final dealtWith = deleted.forDeviceVault
+        ? deletedBefore
+        : deletedBefore.difference(plan.deletedHere);
     await deleted.write((await deleted.read()).difference(dealtWith));
     return AlarmSyncResult(
       added: added,

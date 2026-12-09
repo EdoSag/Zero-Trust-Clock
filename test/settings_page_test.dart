@@ -74,6 +74,10 @@ void main() {
           accountServiceProvider.overrideWithValue(
             AccountService(SignedOutBackend()),
           ),
+          // A phone with no key store: no vault on the device to wait for.
+          ztLocalVaultProvider.overrideWithValue(
+            LocalVault(keyStore: InMemoryLocalVaultKeyStore(available: false)),
+          ),
         ],
         child: const ZeroTrustClockApp(),
       ),
