@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zt_suite_items/zt_suite_items.dart' show SuiteEvent, SuiteTask;
 import 'package:zerotrust_clock/app/account.dart';
 import 'package:zerotrust_clock/app/clock_gate.dart';
 import 'package:zerotrust_clock/engine/alarm.dart';
@@ -146,7 +147,8 @@ void main() {
 
     test('a repeating event in another zone ends where it says', () {
       // Daily at 09:00 in Tokyo, the last one on 19 November (00:00 UTC).
-      final e = LinkedEvent.fromJson(
+      final e = SuiteEvent.fromItem(
+        'tokyo',
         event(
           '2026-11-17T00:00:00.000Z',
           end: '2026-11-17T01:00:00.000Z',
@@ -154,7 +156,7 @@ void main() {
           tz: 'Asia/Tokyo',
         ),
       )!;
-      final starts = e.startsBetween(
+      final starts = e.occurrenceStarts(
         DateTime.utc(2026, 11, 16).toLocal(),
         DateTime.utc(2026, 11, 25).toLocal(),
       );
@@ -226,9 +228,14 @@ void main() {
         today: today,
         events: events,
         tasks: [
-          LinkedTask('Pay rent', DateTime(2026, 11, 19)),
-          LinkedTask('Old one', DateTime(2026, 11, 17)),
-          LinkedTask('Done', DateTime(2026, 11, 19), completed: true),
+          SuiteTask(id: 't1', title: 'Pay rent', due: DateTime(2026, 11, 19)),
+          SuiteTask(id: 't2', title: 'Old one', due: DateTime(2026, 11, 17)),
+          SuiteTask(
+            id: 't3',
+            title: 'Done',
+            due: DateTime(2026, 11, 19),
+            completed: true,
+          ),
         ],
         goals: const [LinkedGoal('', 'fitness')],
         goalName: (g) => 'Fitness',
@@ -269,27 +276,34 @@ void main() {
     });
 
     test('tasks and goals as the other apps write them', () {
-      expect(LinkedTask.fromJson({'title': 'x'}), isNull);
-      expect(
-        LinkedTask.fromJson({
-          'title': 'x',
-          'dueDate': '2026-11-19T00:00:00.000',
-          'isArchived': true,
-        }),
-        isNull,
+      SuiteTask? task(Map<String, Object?> json) =>
+          SuiteTask.fromItem('t', json);
+      final brief = morningBrief(
+        today: today,
+        events: const {},
+        tasks: [
+          // No due date: not on the morning screen.
+          ?task({'title': 'x'}),
+          ?task({
+            'title': 'archived',
+            'dueDate': '2026-11-19T00:00:00.000',
+            'isArchived': true,
+          }),
+          ?task({
+            'title': 'deleted',
+            'dueDate': '2026-11-19T00:00:00.000',
+            'deletedAt': '2026-11-18T10:00:00.000Z',
+          }),
+          ?task({'title': ' x ', 'dueDate': '2026-11-19T00:00:00.000'}),
+        ],
+        goals: const [],
+        goalName: (_) => '',
+        days: 2,
       );
-      expect(
-        LinkedTask.fromJson({
-          'title': ' x ',
-          'dueDate': '2026-11-19T00:00:00.000',
-        })!.title,
-        'x',
-      );
+      final days = brief['days']! as Map<String, Object?>;
+      expect((days['2026-11-19']! as Map)['taskList'], ['x']);
       // Items of another kind (Tasks' lists) are not tasks.
-      expect(
-        LinkedTask.fromJson({'kind': 'list', 'dueDate': '2026-11-19'}),
-        isNull,
-      );
+      expect(task({'kind': 'list', 'dueDate': '2026-11-19'}), isNull);
       expect(LinkedGoal.fromJson({'kind': 'goal', 'archived': true}), isNull);
       expect(
         LinkedGoal.fromJson({'kind': 'goal', 'category': 'sleep'})!.category,
@@ -746,8 +760,8 @@ void main() {
 /// Keys present, as after an unlock.
 class _Unlocked extends LinkedKeys {
   @override
-  Map<LinkedApp, Uint8List> build() => {
-    for (final app in LinkedApp.values) app: Uint8List(32),
+  Map<String, Uint8List> build() => {
+    for (final app in LinkedApp.values) app.appId: Uint8List(32),
   };
 }
 

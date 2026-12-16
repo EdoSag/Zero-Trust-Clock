@@ -24,7 +24,7 @@ class HolidaysPage extends ConsumerWidget {
             child: Column(
               children: [
                 RadioListTile<String>(value: '', title: Text(l.noHolidays)),
-                for (final c in HolidayCalendar.all)
+                for (final c in HolidayFeed.all)
                   RadioListTile<String>(value: c.feedId, title: Text(c.name)),
               ],
             ),

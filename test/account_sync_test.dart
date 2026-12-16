@@ -44,14 +44,14 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.byType(ClockSettingsPage), findsOneWidget);
-    // Account first, above the language.
+    // Account first, above the settings every app shares.
     final signIn = tester.getTopLeft(find.text('Sign in or create an account'));
     final backup = tester.getTopLeft(
       find.text('Back up and sync with your Zero-Trust account'),
     );
-    final language = tester.getTopLeft(find.text('Language'));
+    final appearance = tester.getTopLeft(find.text('Appearance and language'));
     expect(signIn.dy, lessThan(backup.dy));
-    expect(backup.dy, lessThan(language.dy));
+    expect(backup.dy, lessThan(appearance.dy));
 
     await tester.tap(find.text('Sign in or create an account'));
     await tester.pumpAndSettle();
