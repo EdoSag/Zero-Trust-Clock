@@ -83,7 +83,7 @@ void main() {
         'SUMMARY:Timed\r\n'
         'END:VEVENT\r\n'
         'END:VCALENDAR\r\n';
-    final days = parseHolidays(ics);
+    final days = Holiday.parseAll(ics);
     expect([for (final h in days) h.day], ['2027-01-01', '2027-01-02']);
     expect(days.first.name, 'New Year, long weekend, Another');
     expect(days.first.public, isTrue);

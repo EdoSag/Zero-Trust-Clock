@@ -222,16 +222,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ClockSettingsPage), findsOneWidget);
 
+    // The account card says where the data is, above the settings every
+    // app shares.
     final onDevice = tester.getRect(find.text('On this device only'));
     final signIn = tester.getRect(find.text('Sign in to back up and sync'));
-    final backUp = tester.getRect(find.text('Back up this app'));
-    final language = tester.getRect(find.text('Language'));
+    final appearance = tester.getRect(find.text('Appearance and language'));
     expect(onDevice.bottom, lessThanOrEqualTo(signIn.top));
-    expect(signIn.bottom, lessThanOrEqualTo(backUp.top));
-    expect(backUp.bottom, lessThanOrEqualTo(language.top));
+    expect(signIn.bottom, lessThanOrEqualTo(appearance.top));
     // The signed-out row is the vault's now, not shown twice.
     expect(find.text('Sign in or create an account'), findsNothing);
 
+    // The backup file is on the Backup page.
+    await tester.tap(find.text('Backup, import and export'));
+    await tester.pumpAndSettle();
+    expect(find.text('Back up this app'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('On this device only'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sign in to back up and sync'));
     await tester.pumpAndSettle();
     expect(find.byType(ZtSignInScreen), findsOneWidget);

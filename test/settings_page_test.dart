@@ -38,16 +38,30 @@ void main() {
     ]) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
-    // Language and theme stay, then Clock's own section, then About.
-    final language = tester.getTopLeft(find.text('Language')).dy;
+    // Clock's own section comes first, then the settings every app shares,
+    // in groups: language and theme, then About.
     final section = tester.getTopLeft(find.text('Zero-Trust Clock').first).dy;
     final check = tester.getTopLeft(find.text('Alarm check')).dy;
-    final licences = tester.getTopLeft(find.text('Open-source licences')).dy;
-    expect(language, lessThan(section));
+    final appearance = tester
+        .getTopLeft(find.text('Appearance and language'))
+        .dy;
+    final about = tester.getTopLeft(find.text('About and help')).dy;
     expect(section, lessThan(check));
-    expect(check, lessThan(licences));
+    expect(check, lessThan(appearance));
+    expect(appearance, lessThan(about));
     expect(find.text('What can stop an alarm on this phone'), findsOneWidget);
+
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
+    expect(find.text('Language'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About and help'));
+    await tester.pumpAndSettle();
     expect(find.text('Privacy policy'), findsOneWidget);
+    expect(find.text('Open-source licences'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Alarm check'));
     await tester.pumpAndSettle();

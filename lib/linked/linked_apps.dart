@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zero_trust_core/zero_trust_core.dart';
+import 'package:zt_suite_items/zt_suite_items.dart'
+    show SuiteEvent, SuiteTask, ZtSiblingKeys, ZtSiblingMirror;
 
 import '../engine/alarm.dart';
 import '../engine/clock_engine.dart';
@@ -23,86 +25,15 @@ enum LinkedApp {
   final String appId;
 }
 
-/// The other apps' keys for the unlocked account, derived from the account
-/// key at unlock (as ZT Calendar derives Notes', Tasks' and Contacts') and
-/// zeroed when the vault locks.
-final linkedKeysProvider =
-    NotifierProvider<LinkedKeys, Map<LinkedApp, Uint8List>>(LinkedKeys.new);
+/// The other apps' keys for the unlocked account, by app id, derived from
+/// the account key at unlock (as ZT Calendar derives Notes', Tasks' and
+/// Contacts') and zeroed when the vault locks: the core's [ZtSiblingKeys].
+final linkedKeysProvider = NotifierProvider<LinkedKeys, Map<String, Uint8List>>(
+  LinkedKeys.new,
+);
 
-class LinkedKeys extends Notifier<Map<LinkedApp, Uint8List>> {
-  /// Bumped by every derive and clear: a derive that finishes after the
-  /// vault locked is dropped.
-  int _generation = 0;
-
-  /// The same keys as [state], for zeroing on dispose (when [state] can't
-  /// be read).
-  Map<LinkedApp, Uint8List> _keys = const {};
-
-  @override
-  Map<LinkedApp, Uint8List> build() {
-    ref.listen(vaultControllerProvider, (_, VaultState next) {
-      if (next is VaultLocked) clear();
-    });
-    ref.onDispose(() {
-      _generation++;
-      _zero(_keys);
-      _keys = const {};
-    });
-    return _keys;
-  }
-
-  /// Doesn't take ownership of [dek].
-  Future<void> deriveFrom(Uint8List dek) async {
-    final mine = ++_generation;
-    final keys = <LinkedApp, Uint8List>{
-      for (final app in LinkedApp.values)
-        app: await KeyHierarchy.appKey(dek, app.appId),
-    };
-    if (mine != _generation) {
-      _zero(keys);
-      return;
-    }
-    _zero(_keys);
-    state = _keys = keys;
-  }
-
-  void clear() {
-    _generation++;
-    _zero(_keys);
-    state = _keys = const {};
-  }
-
-  static void _zero(Map<LinkedApp, Uint8List> keys) {
-    for (final key in keys.values) {
-      key.fillRange(0, key.length, 0);
-    }
-  }
-}
-
-/// Lets the sync engine pull another app's items but never upload.
-class ReadOnlySyncBackend implements SyncBackend {
-  ReadOnlySyncBackend(this.inner);
-  final SyncBackend inner;
-
-  @override
-  Future<List<RemoteItem>> pull(String app, {DateTime? since}) =>
-      inner.pull(app, since: since);
-
-  @override
-  Future<List<RemoteItem>> fetch(String app, Set<String> itemIds) =>
-      inner.fetch(app, itemIds);
-
-  @override
-  Future<Set<String>> pushAll(String app, List<RemoteItem> items) async {
-    if (items.isNotEmpty) throw StateError('Clock never writes $app items');
-    return <String>{};
-  }
-
-  @override
-  Future<void> Function() subscribe(
-    String app,
-    void Function(RemoteItem) onChange,
-  ) => inner.subscribe(app, onChange);
+class LinkedKeys extends ZtSiblingKeys {
+  LinkedKeys() : super({for (final app in LinkedApp.values) app.appId});
 }
 
 /// One item of another app: its id and JSON.
@@ -123,51 +54,43 @@ final linkedItemsProvider = Provider<LinkedItems>((ref) {
 
 /// Keeps a small encrypted copy of each app's items on this phone (opened
 /// with that app's key, like ZT Calendar's mirrors), separate from the
-/// app's own file: deleting it loses nothing.
+/// app's own file (`clock_<app>`): deleting it loses nothing. The core's
+/// [ZtSiblingMirror] opens it, pulls the account's latest without ever
+/// uploading, and moves aside a copy the key can't read.
 class VaultLinkedItems implements LinkedItems {
   VaultLinkedItems(this.ref);
   final Ref ref;
 
   @override
   Future<List<LinkedItem>?> read(LinkedApp app) async {
-    final unlocked = ref.read(linkedKeysProvider)[app];
+    final unlocked = ref.read(linkedKeysProvider)[app.appId];
     if (unlocked == null) return null;
+    // Our own copy: a lock meanwhile zeroes only the provider's.
     final key = Uint8List.fromList(unlocked);
     try {
       final userId = ref.read(accountServiceProvider).currentUserId;
       if (userId == null) return null;
       final path = await ZtLocalStore.pathFor(
-        appId: 'clock_${app.appId}',
+        appId: ZtSiblingMirror.nameFor(reader: 'clock', appId: app.appId),
         userId: userId,
       );
-      ZtLocalStore store;
-      try {
-        store = await ZtLocalStore.open(appKey: key, path: path);
-      } on LocalStoreUnreadable {
-        await ZtLocalStore.moveAside(path);
-        store = await ZtLocalStore.open(appKey: key, path: path);
-      }
-      final engine = await ItemSyncEngine.fromVault(
+      final mirror = await ZtSiblingMirror.open(
         appId: app.appId,
         appKey: key,
+        path: path,
         deviceId: await ref.read(ztDeviceIdProvider.future),
-        store: store,
-        backend: ReadOnlySyncBackend(ref.read(ztSyncBackendProvider)),
+        backend: ref.read(ztSyncBackendProvider),
+        reader: 'Clock',
       );
       try {
-        try {
-          await engine.sync();
-        } on Object {
-          // Offline: the copy from the last read is used.
-        }
+        // Offline: the copy from the last read is used.
+        await mirror.refresh();
         return [
-          for (final item in await store.all())
-            if (!item.deleted && item.json != null)
-              (id: item.itemId, json: item.json!),
+          for (final item in await mirror.read())
+            if (item.json != null) (id: item.itemId, json: item.json!),
         ];
       } finally {
-        await engine.close();
-        await store.close();
+        await mirror.close();
       }
     } finally {
       key.fillRange(0, key.length, 0);
@@ -176,28 +99,31 @@ class VaultLinkedItems implements LinkedItems {
 }
 
 /// ZT Calendar's events (its own, and subscribed calendars' last copy),
-/// without hidden calendars.
-({List<LinkedEvent> events, Set<String> hidden}) readCalendar(
+/// read with the core's [SuiteEvent], and its hidden calendars.
+({List<SuiteEvent> events, Set<String> hidden}) readCalendar(
   List<LinkedItem> items,
 ) {
-  final events = <LinkedEvent>[];
+  final events = <SuiteEvent>[];
   final hidden = <String>{};
   for (final (:id, json: j) in items) {
     if (ZtCollection.versionOf(j) > 1) continue;
     switch (j[ZtCollection.kindKey]) {
       case 'event':
-        if (LinkedEvent.fromJson(j) case final LinkedEvent e) events.add(e);
+        if (SuiteEvent.fromItem(id, j) case final SuiteEvent e) events.add(e);
       case 'calendar':
         // A calendar's item id is the calendar's id.
         if (j['hidden'] == true) hidden.add(id);
       case 'feed':
         final calendarId = j['calendarId'] as String? ?? '';
         if (j['events'] case final List list) {
-          for (final e in list) {
+          for (final (i, e) in list.indexed) {
             if (e is Map) {
-              final event = LinkedEvent.fromJson(
-                Map<String, Object?>.from(e),
-                calendarId: calendarId,
+              // The feed event's own id where it has one, so a changed
+              // occurrence finds its series.
+              final own = e['id'];
+              final event = SuiteEvent.fromItem(
+                own is String && own.isNotEmpty ? own : '$id/$i',
+                {...Map<String, Object?>.from(e), 'calendarId': calendarId},
               );
               if (event != null) events.add(event);
             }
@@ -289,7 +215,7 @@ class DayAhead {
       events: byDay,
       tasks: [
         for (final i in tasks ?? const <LinkedItem>[])
-          if (LinkedTask.fromJson(i.json) case final LinkedTask t) t,
+          if (SuiteTask.fromItem(i.id, i.json) case final SuiteTask t) t,
       ],
       goals: [
         for (final i in quests ?? const <LinkedItem>[])

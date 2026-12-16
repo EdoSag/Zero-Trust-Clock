@@ -117,10 +117,12 @@ class _ClockGateState extends ConsumerState<ClockGate>
       );
     }
 
-    if (ref.watch(passwordRecoveryProvider)) {
+    // A reset link from an account email (the core's ZtEmailLinks), also
+    // one that signed in before this screen was built.
+    if (ref.watch(ztPasswordRecoveryProvider)) {
       return ZtResetPasswordScreen(
         onUnlocked: (result) {
-          ref.read(passwordRecoveryProvider.notifier).done();
+          ref.read(ztPasswordRecoveryProvider.notifier).done();
           openVault(ref, result);
         },
       );

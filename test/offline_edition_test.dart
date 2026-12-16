@@ -18,7 +18,7 @@ void main() {
   });
 
   test('the Offline edition has no account, and signing out is harmless', () {
-    final account = AccountService(const NoAccountBackend());
+    final account = AccountService(const ZtNoAccountBackend());
     expect(account.currentEmail, isNull);
     expect(account.currentUserId, isNull);
     expect(account.signOut(), completes);

@@ -36,7 +36,7 @@ class HolidaysState {
   /// The last download failed (no network); the old days still count.
   final bool failed;
 
-  HolidayCalendar? get calendar => HolidayCalendar.byId(feedId);
+  HolidayFeed? get calendar => HolidayFeed.byId(feedId);
 
   /// Whether the feed tells days off from observances. When it does, the
   /// days off are skipped unless unticked; when it doesn't, nothing is
@@ -142,7 +142,7 @@ class HolidaysController extends AsyncNotifier<HolidaysState> {
   /// calendar if it is another one.
   Future<void> restore(String? feedId, Map<String, bool> choices) async {
     final now = await future;
-    if (HolidayCalendar.byId(feedId) == null) feedId = null;
+    if (HolidayFeed.byId(feedId) == null) feedId = null;
     if (feedId == now.feedId) {
       await _prefs.write(_choicesKey, jsonEncode(choices));
       await _publish(now.copyWith(choices: choices));
@@ -175,8 +175,8 @@ class HolidaysController extends AsyncNotifier<HolidaysState> {
     // Another calendar (or none) picked meanwhile: this download is dropped.
     bool stale() => state.value?.feedId != calendar.feedId;
     try {
-      final items = parseHolidays(
-        await ref.read(holidayFetcherProvider)(calendar.url),
+      final items = Holiday.parseAll(
+        await ref.read(holidayFetcherProvider)(calendar.uri),
       );
       if (stale()) return;
       final at = DateTime.now();

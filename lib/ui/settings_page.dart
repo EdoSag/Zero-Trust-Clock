@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:zero_trust_core/zero_trust_core.dart';
 
 import '../app/account.dart';
+import '../app/clock_config.dart';
 import '../app/edition.dart';
 import '../engine/clock_engine.dart';
 import '../l10n/l10n.dart';
@@ -45,133 +45,163 @@ class ClockSettingsPage extends ConsumerWidget {
               MaterialPageRoute(builder: (_) => const ClockSignInPage()),
             ),
       onSignedOut: () => Navigator.of(context).popUntil((r) => r.isFirst),
-      onOpenUrl: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
       privacyPolicyUrl: Uri.parse('https://zerotrust.bz/privacy'),
       termsUrl: Uri.parse('https://zerotrust.bz/terms'),
       supportUrl: Uri.parse('https://zerotrust.bz/support'),
-      appSection: [
-        if (offline)
-          ListTile(
-            key: const ValueKey('offlineEdition'),
-            leading: const Icon(Icons.cloud_off_outlined),
-            title: Text(l.offlineEdition),
-            subtitle: Text(l.offlineEditionHint),
-          ),
-        ListTile(
-          leading: const Icon(Icons.fact_check_outlined),
-          title: Text(l.alarmCheck),
-          subtitle: Text(l.alarmCheckSubtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => const AlarmCheckPage()),
-          ),
-        ),
-        ListTile(
-          key: const ValueKey('volumeButtons'),
-          leading: const Icon(Icons.volume_up_outlined),
-          title: Text(l.volumeButtons),
-          subtitle: Text(volumeButtonsText(l, ring.volumeButtons)),
-          onTap: () async {
-            final picked = await chooseOne<VolumeButtons>(
-              context,
-              title: l.volumeButtons,
-              about: l.volumeButtonsAbout,
-              current: ring.volumeButtons,
-              choices: [
-                for (final v in VolumeButtons.values)
-                  (v, volumeButtonsText(l, v)),
-              ],
-            );
-            if (picked == null) return;
-            await ref
-                .read(ringSettingsProvider.notifier)
-                .set(ring.copyWith(volumeButtons: picked));
-          },
-        ),
-        ListTile(
-          key: const ValueKey('minVolume'),
-          leading: const Icon(Icons.notifications_active_outlined),
-          title: Text(l.minVolume),
-          subtitle: Text(minVolumeText(l, ring.minVolume)),
-          onTap: () async {
-            final picked = await chooseOne<int>(
-              context,
-              title: l.minVolume,
-              about: l.minVolumeAbout,
-              current: ring.minVolume,
-              choices: [
-                for (final p in RingSettings.minVolumeChoices)
-                  (p, minVolumeText(l, p)),
-              ],
-            );
-            if (picked == null) return;
-            await ref
-                .read(ringSettingsProvider.notifier)
-                .set(ring.copyWith(minVolume: picked));
-          },
-        ),
-        // Read from the other apps in the account: not in the Offline edition.
-        if (!offline)
-          ListTile(
-            key: const ValueKey('morningScreen'),
-            leading: const Icon(Icons.wb_sunny_outlined),
-            title: Text(l.morningScreen),
-            subtitle: Text(morningScreenText(l, ring.morning)),
-            onTap: () async {
-              final picked = await chooseOne<MorningScreen>(
-                context,
-                title: l.morningScreen,
-                about: l.morningHint,
-                current: ring.morning,
-                choices: [
-                  for (final m in MorningScreen.values)
-                    (m, morningScreenText(l, m)),
-                ],
-              );
-              if (picked == null) return;
-              await ref
-                  .read(ringSettingsProvider.notifier)
-                  .set(ring.copyWith(morning: picked));
-            },
-          ),
-        ListTile(
-          key: const ValueKey('homeZone'),
-          leading: const Icon(Icons.home_outlined),
-          title: Text(l.homeTimeZone),
-          subtitle: Text(
-            homeId == null
-                ? l.homeTimeZoneOff
-                : l.homeTimeZoneOn(home?.city ?? homeId),
-          ),
-          onTap: () => _pickHome(context, ref, homeId),
-        ),
-        // Holiday calendars are downloaded, so not in the Offline edition.
-        if (!offline)
-          ListTile(
-            leading: const Icon(Icons.beach_access_outlined),
-            title: Text(l.publicHolidays),
-            subtitle: Text(l.publicHolidaysHint),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const HolidaysPage()),
+      // Clock's own rows stay on the settings home under the app's name, as
+      // before, and search finds them.
+      groups: [
+        ZtSettingsGroup(
+          id: 'clock',
+          icon: Icons.alarm,
+          title: clockAppConfig.displayName,
+          inline: true,
+          rows: [
+            // Which edition this is: a note, not a setting to search for.
+            if (offline)
+              ZtSettingsRow.plain(
+                ListTile(
+                  key: const ValueKey('offlineEdition'),
+                  leading: const Icon(Icons.cloud_off_outlined),
+                  title: Text(l.offlineEdition),
+                  subtitle: Text(l.offlineEditionHint),
+                ),
+              ),
+            ZtSettingsRow.tile(
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: Text(l.alarmCheck),
+                subtitle: Text(l.alarmCheckSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const AlarmCheckPage()),
+                ),
+              ),
             ),
-          ),
-        ListTile(
-          leading: const Icon(Icons.nightlight_outlined),
-          title: Text(l.screensaver),
-          subtitle: Text(l.screensaverHint),
-          trailing: const Icon(Icons.open_in_new),
-          onTap: () =>
-              ref.read(clockEngineProvider).openSettings('screensaver'),
-        ),
-        SwitchListTile(
-          key: const ValueKey('screensaverNight'),
-          secondary: const Icon(Icons.dark_mode_outlined),
-          title: Text(l.screensaverNight),
-          subtitle: Text(l.screensaverNightHint),
-          value: night,
-          onChanged: (on) =>
-              ref.read(screensaverNightProvider.notifier).set(on),
+            ZtSettingsRow.tile(
+              ListTile(
+                key: const ValueKey('volumeButtons'),
+                leading: const Icon(Icons.volume_up_outlined),
+                title: Text(l.volumeButtons),
+                subtitle: Text(volumeButtonsText(l, ring.volumeButtons)),
+                onTap: () async {
+                  final picked = await chooseOne<VolumeButtons>(
+                    context,
+                    title: l.volumeButtons,
+                    about: l.volumeButtonsAbout,
+                    current: ring.volumeButtons,
+                    choices: [
+                      for (final v in VolumeButtons.values)
+                        (v, volumeButtonsText(l, v)),
+                    ],
+                  );
+                  if (picked == null) return;
+                  await ref
+                      .read(ringSettingsProvider.notifier)
+                      .set(ring.copyWith(volumeButtons: picked));
+                },
+              ),
+            ),
+            ZtSettingsRow.tile(
+              ListTile(
+                key: const ValueKey('minVolume'),
+                leading: const Icon(Icons.notifications_active_outlined),
+                title: Text(l.minVolume),
+                subtitle: Text(minVolumeText(l, ring.minVolume)),
+                onTap: () async {
+                  final picked = await chooseOne<int>(
+                    context,
+                    title: l.minVolume,
+                    about: l.minVolumeAbout,
+                    current: ring.minVolume,
+                    choices: [
+                      for (final p in RingSettings.minVolumeChoices)
+                        (p, minVolumeText(l, p)),
+                    ],
+                  );
+                  if (picked == null) return;
+                  await ref
+                      .read(ringSettingsProvider.notifier)
+                      .set(ring.copyWith(minVolume: picked));
+                },
+              ),
+            ),
+            // Read from the other apps in the account: not in the Offline
+            // edition.
+            if (!offline)
+              ZtSettingsRow.tile(
+                ListTile(
+                  key: const ValueKey('morningScreen'),
+                  leading: const Icon(Icons.wb_sunny_outlined),
+                  title: Text(l.morningScreen),
+                  subtitle: Text(morningScreenText(l, ring.morning)),
+                  onTap: () async {
+                    final picked = await chooseOne<MorningScreen>(
+                      context,
+                      title: l.morningScreen,
+                      about: l.morningHint,
+                      current: ring.morning,
+                      choices: [
+                        for (final m in MorningScreen.values)
+                          (m, morningScreenText(l, m)),
+                      ],
+                    );
+                    if (picked == null) return;
+                    await ref
+                        .read(ringSettingsProvider.notifier)
+                        .set(ring.copyWith(morning: picked));
+                  },
+                ),
+              ),
+            ZtSettingsRow.tile(
+              ListTile(
+                key: const ValueKey('homeZone'),
+                leading: const Icon(Icons.home_outlined),
+                title: Text(l.homeTimeZone),
+                subtitle: Text(
+                  homeId == null
+                      ? l.homeTimeZoneOff
+                      : l.homeTimeZoneOn(home?.city ?? homeId),
+                ),
+                onTap: () => _pickHome(context, ref, homeId),
+              ),
+            ),
+            // Holiday calendars are downloaded, so not in the Offline
+            // edition.
+            if (!offline)
+              ZtSettingsRow.tile(
+                ListTile(
+                  leading: const Icon(Icons.beach_access_outlined),
+                  title: Text(l.publicHolidays),
+                  subtitle: Text(l.publicHolidaysHint),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const HolidaysPage()),
+                  ),
+                ),
+              ),
+            ZtSettingsRow.tile(
+              ListTile(
+                leading: const Icon(Icons.nightlight_outlined),
+                title: Text(l.screensaver),
+                subtitle: Text(l.screensaverHint),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: () =>
+                    ref.read(clockEngineProvider).openSettings('screensaver'),
+              ),
+            ),
+            ZtSettingsRow.tile(
+              SwitchListTile(
+                key: const ValueKey('screensaverNight'),
+                secondary: const Icon(Icons.dark_mode_outlined),
+                title: Text(l.screensaverNight),
+                subtitle: Text(l.screensaverNightHint),
+                value: night,
+                onChanged: (on) =>
+                    ref.read(screensaverNightProvider.notifier).set(on),
+              ),
+            ),
+          ],
         ),
       ],
     );
