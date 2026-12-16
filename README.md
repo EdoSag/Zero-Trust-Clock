@@ -1,5 +1,7 @@
 # Zero-Trust Clock
 
+![Zero-Trust Clock](fastlane/metadata/android/en-US/images/featureGraphic.png)
+
 Alarms that ring, with **Turn off once**, plus timers, a stopwatch, a world
 clock and bedtime. It works without an account; signing in adds encrypted
 backup and sync. On the phone it is called **ZT Clock**; in stores and on
@@ -424,6 +426,14 @@ screenshots still need to be added under `images/phoneScreenshots/`.
   [zerotrust.bz/security](https://zerotrust.bz/security/).
 - [Privacy policy](https://zerotrust.bz/privacy/) and
   [terms](https://zerotrust.bz/terms/).
+
+## Support the project
+
+The Zero-Trust apps are free and open source, built by one developer. If they're
+useful to you, you can sponsor the work on
+[GitHub Sponsors](https://github.com/sponsors/EdoSag), once or every month.
+Sponsoring is a thank-you, not a purchase: it doesn't unlock features or change
+your account. More on [zerotrust.bz/support](https://zerotrust.bz/support/#sponsor).
 
 ## License
 
