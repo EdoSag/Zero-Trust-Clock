@@ -41,7 +41,7 @@ jobs:
       core-ref: 52ea3a063bc2ba39c12c265f9dfbda6900bfde78 # same commit as above
       app-slug: zero-trust-clock
       app-title: Zero-Trust Clock
-      # No release checks yet: Clock is not in zt_release_checks' app list.
+      # No release checks: Clock's own workflow never ran them, and this keeps it so.
       build-args: --flavor full
       after-tests: |
         cd android
