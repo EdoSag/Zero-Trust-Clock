@@ -6,8 +6,9 @@
 # The steps live in Zero-Trust-Core (.github/workflows/android-apk.yml),
 # shared by every app; see its header for what each run does.
 #
-# Its own steps: the alarm scheduler tests (after-tests) and the Offline
-# edition with its permission checks (after-apk).
+# Its own steps: the alarm scheduler tests and the Offline edition with its
+# permission checks (after-apk, once the first build has made Gradle's
+# wrapper).
 #
 # One-time setup (Settings > Secrets and variables > Actions > New secret):
 #   ANDROID_KEYSTORE_BASE64   the release keystore, base64 encoded
@@ -43,10 +44,8 @@ jobs:
       app-title: Zero-Trust Clock
       # No release checks: Clock's own workflow never ran them, and this keeps it so.
       build-args: --flavor full
-      after-tests: |
-        cd android
-        ./gradlew :app:testFullDebugUnitTest --console=plain
       after-apk: |
+        (cd android && ./gradlew :app:testFullDebugUnitTest --console=plain)
         # The Offline edition, and what each edition must and must not ask for.
         flutter build apk --release --flavor offline --build-number="$BUILD"
         OFFLINE_APK="$APP_SLUG-offline-$VERSION-build$BUILD.apk"
